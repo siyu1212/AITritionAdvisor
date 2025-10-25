@@ -1,0 +1,46 @@
+I’m building a lightweight AI Supplement Advisor MVP using Java (Spring Boot 3).
+The system will be a microservices-style monorepo (each service is a Spring Boot app) that connects to Supabase Postgres.
+
+Goal: collect a short form (goal, training days, duration, sleep, caffeine tolerance, diet, budget, weight) → compute a personalized supplement plan via a deterministic rules engine → return JSON + affiliate links. We’ll expose REST endpoints and keep the frontend minimal (served by the gateway or a static page).
+
+Services (initial 3):
+
+api-gateway (Spring Web + optionally Spring Cloud Gateway):
+
+Routes /api/* to internal services, serves a simple static HTML form for MVP.
+
+advisor-service (core logic):
+
+POST /advisor/recommend → validates payload → runs Java rules engine → persists assessment & plan → returns plan JSON.
+
+Pure deterministic logic; no LLM decides doses.
+
+catalog-service (products + affiliate links):
+
+GET /catalog/resolve?slot=protein&region=SG → returns product+affiliate link.
+
+CRUD for products and affiliate_links (later).
+
+Database: Supabase Postgres (JDBC URL). Tables: users, assessments, recommendations, products, affiliate_links, click_events.
+
+Tech stack (Java): Spring Boot 3, Spring Web, Spring Validation, Spring Data JPA (or JDBC), PostgreSQL driver, Lombok, MapStruct (optional), OpenAPI (springdoc-openapi).
+
+Environment variables:
+
+DB_URL (e.g., jdbc:postgresql://<host>:5432/postgres)
+
+DB_USER, DB_PASS (Supabase creds)
+
+APP_REGION_DEFAULT=SG
+
+Key endpoints:
+
+POST /advisor/recommend (advisor-service) body: {goal, trainDays, duration, stimTol, sleep, diet, budget, weightKg, region}
+
+GET /catalog/resolve?slot=protein&region=SG (catalog-service)
+
+POST /track/click (optional tracking-service later)
+
+MVP flow: gateway serves a simple form → posts to advisor-service → advisor-service calls catalog-service to attach affiliate links per slot → returns plan.
+
+Please scaffold a Maven multi-module project with these services, shared DTOs, and Dockerfiles. Keep it Replit-friendly (single “Run” config per service). Add OpenAPI UIs.
