@@ -17,80 +17,88 @@ export default function HomePage() {
     assessmentRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleAssessmentSubmit = (data: AssessmentData) => {
-    console.log('Assessment submitted:', data);
-    setAssessmentData(data);
-    setShowResults(true);
-    setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 100);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [recommendedProducts, setRecommendedProducts] = useState<ProductData[]>([]);
+  const [recommendationId, setRecommendationId] = useState<string | null>(null);
+
+  const handleAssessmentSubmit = async (data: AssessmentData) => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch('/api/recommend', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to generate recommendations');
+      }
+
+      const result = await response.json();
+      
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to generate recommendations');
+      }
+
+      const products: ProductData[] = result.plan.supplements.map((supp: any) => ({
+        id: supp.productId || supp.id,
+        name: supp.name,
+        dosage: supp.dosage,
+        timing: supp.timing,
+        benefit: supp.benefit,
+        price: supp.price || 'Contact for pricing',
+        store: supp.store || 'myprotein',
+        affiliateLink: supp.affiliateLink,
+      }));
+
+      setAssessmentData(data);
+      setRecommendedProducts(products);
+      setRecommendationId(result.recommendationId);
+      setShowResults(true);
+      
+      setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 100);
+    } catch (err: any) {
+      console.error('Error submitting assessment:', err);
+      setError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleBuyClick = (productId: string, store: string) => {
-    console.log(`Tracking click for product ${productId} on ${store}`);
+  const handleBuyClick = async (productId: string, store: string) => {
+    try {
+      await fetch('/api/click', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          recommendationId,
+          productId,
+          store,
+        }),
+      });
+      console.log(`Click tracked for product ${productId} on ${store}`);
+    } catch (err) {
+      console.error('Failed to track click:', err);
+    }
   };
 
-  const mockProducts: ProductData[] = [
-    {
-      id: "1",
-      name: "Whey Protein Isolate",
-      dosage: "25g per serving",
-      timing: "Post-workout & Morning",
-      benefit: "Supports muscle recovery and growth with fast-absorbing protein. Ideal for post-workout nutrition and meeting daily protein requirements.",
-      price: "$29.99",
-      store: "myprotein",
-      affiliateLink: "https://example.com",
-    },
-    {
-      id: "2",
-      name: "Creatine Monohydrate",
-      dosage: "5g daily",
-      timing: "Anytime (consistent daily use)",
-      benefit: "Enhances strength, power output, and muscle mass gains. One of the most researched and effective supplements available.",
-      price: "$19.99",
-      store: "amazon",
-      affiliateLink: "https://example.com",
-    },
-    {
-      id: "3",
-      name: "Omega-3 Fish Oil",
-      dosage: "2 capsules daily",
-      timing: "With meals",
-      benefit: "Supports cardiovascular health, reduces inflammation, and aids in recovery. Essential fatty acids for overall wellness.",
-      price: "$24.99",
-      store: "iherb",
-      affiliateLink: "https://example.com",
-    },
-    {
-      id: "4",
-      name: "Vitamin D3",
-      dosage: "5000 IU daily",
-      timing: "Morning with breakfast",
-      benefit: "Supports immune function, bone health, and muscle recovery. Critical for overall health and performance.",
-      price: "$12.99",
-      store: "amazon",
-      affiliateLink: "https://example.com",
-    },
-    {
-      id: "5",
-      name: "Magnesium Glycinate",
-      dosage: "400mg before bed",
-      timing: "Evening, 30 minutes before sleep",
-      benefit: "Promotes better sleep quality, muscle relaxation, and recovery. Helps optimize rest and repair during sleep.",
-      price: "$18.99",
-      store: "iherb",
-      affiliateLink: "https://example.com",
-    },
-  ];
-
-  if (showResults && assessmentData) {
+  if (showResults && assessmentData && recommendedProducts.length > 0) {
     return (
       <div className="min-h-screen flex flex-col">
         <Header onGetStarted={scrollToAssessment} />
         <main className="flex-1">
           <ResultsDisplay
             assessment={assessmentData}
-            products={mockProducts}
+            products={recommendedProducts}
             onBuyClick={handleBuyClick}
           />
         </main>
@@ -107,7 +115,27 @@ export default function HomePage() {
         <TrustSection />
         <HowItWorks />
         <div ref={assessmentRef}>
-          <AssessmentForm onSubmit={handleAssessmentSubmit} />
+          {error && (
+            <div className="container px-6 mb-8">
+              <div className="max-w-2xl mx-auto bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-lg">
+                <p className="font-semibold">Error</p>
+                <p className="text-sm">{error}</p>
+              </div>
+            </div>
+          )}
+          {isLoading ? (
+            <div className="container px-6 py-24">
+              <div className="max-w-2xl mx-auto text-center">
+                <div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent mb-4"></div>
+                <h2 className="text-2xl font-bold mb-2">Generating Your Plan...</h2>
+                <p className="text-muted-foreground">
+                  Analyzing your goals and creating personalized recommendations
+                </p>
+              </div>
+            </div>
+          ) : (
+            <AssessmentForm onSubmit={handleAssessmentSubmit} />
+          )}
         </div>
       </main>
       <Footer />
